@@ -1,0 +1,451 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  OPERATOR
+  VIEWER
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProductPostStatus {
+  DRAFT
+  PROCESSING
+  REVIEW_REQUIRED
+  READY
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  ARCHIVED
+}
+
+enum TransformStatus {
+  NOT_REQUIRED
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+
+enum ReadinessStatus {
+  PENDING
+  PASSED
+  FAILED
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  PARTIALLY_SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum JobItemStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  SKIPPED
+  FAILED
+}
+
+enum SourcePlatform {
+  SHOPEE
+  MANUAL
+}
+
+enum ImportOrigin {
+  MANUAL
+  SHOPEE_OPEN_PLATFORM
+  SHOPEE_PUBLIC_REFERENCE
+}
+
+enum ImageStatus {
+  UPLOADED
+  IMPORTED
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+enum ShopeeAuthStatus {
+  PENDING
+  AUTHORIZED
+  EXPIRED
+  REVOKED
+}
+
+enum PublishStatus {
+  DRAFT
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum ReplacementMatchType {
+  EXACT
+  CONTAINS
+  REGEX
+}
+
+enum ReplacementFieldScope {
+  TITLE
+  DESCRIPTION
+  ALL
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  passwordHash String        @map("password_hash")
+  fullName     String        @map("full_name")
+  role         UserRole      @default(OPERATOR)
+  status       AccountStatus @default(ACTIVE)
+  lastLoginAt  DateTime?     @map("last_login_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  createdTargetShops TargetShop[]    @relation("TargetShopCreatedBy")
+  createdPosts       ProductPost[]   @relation("ProductPostCreatedBy")
+  updatedPosts       ProductPost[]   @relation("ProductPostUpdatedBy")
+  auditLogs          AuditLog[]
+  importJobs         ImportJob[]
+  publishJobs        PublishJob[]
+
+  @@map("users")
+}
+
+model TargetShop {
+  id                    String        @id @default(cuid())
+  name                  String
+  internalCode          String        @unique @map("internal_code")
+  address               String?
+  contactPhone          String?       @map("contact_phone")
+  contactEmail          String?       @map("contact_email")
+  warrantyPolicy        String?       @map("warranty_policy")
+  returnPolicy          String?       @map("return_policy")
+  logoStorageKey        String?       @map("logo_storage_key")
+  frameStorageKey       String?       @map("frame_storage_key")
+  defaultImagePresetId  String?       @map("default_image_preset_id")
+  status                AccountStatus @default(ACTIVE)
+  createdById           String?       @map("created_by")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+
+  createdBy            User?                 @relation("TargetShopCreatedBy", fields: [createdById], references: [id])
+  defaultImagePreset   ImagePreset?          @relation("DefaultTargetShopPreset", fields: [defaultImagePresetId], references: [id])
+  imagePresets         ImagePreset[]         @relation("TargetShopImagePresets")
+  productPosts         ProductPost[]
+  importJobs           ImportJob[]
+  publishJobs          PublishJob[]
+  shopeeShops          ShopeeShop[]
+  replacementRules     TextReplacementRule[]
+
+  @@index([status])
+  @@map("target_shops")
+}
+
+model ShopeeShop {
+  id              String           @id @default(cuid())
+  targetShopId    String           @map("target_shop_id")
+  shopeeShopId    BigInt           @unique @map("shopee_shop_id")
+  region          String?
+  name            String?
+  status          ShopeeAuthStatus @default(PENDING)
+  authorizedAt    DateTime?        @map("authorized_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  targetShop TargetShop        @relation(fields: [targetShopId], references: [id])
+  authTokens ShopeeAuthToken[]
+  publishJobs PublishJob[]
+
+  @@index([targetShopId])
+  @@map("shopee_shops")
+}
+
+model ShopeeAuthToken {
+  id             String    @id @default(cuid())
+  shopeeShopId   String    @map("shopee_shop_id")
+  accessToken    String    @map("access_token")
+  refreshToken   String    @map("refresh_token")
+  expiresAt      DateTime  @map("expires_at")
+  refreshExpiresAt DateTime? @map("refresh_expires_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  shopeeShop ShopeeShop @relation(fields: [shopeeShopId], references: [id])
+
+  @@index([shopeeShopId, expiresAt])
+  @@map("shopee_auth_tokens")
+}
+
+model ProductPost {
+  id                          String            @id @default(cuid())
+  title                       String
+  normalizedTitle             String?           @map("normalized_title")
+  description                 String?
+  sourcePlatform              SourcePlatform    @default(MANUAL) @map("source_platform")
+  sourceShopId                String?           @map("source_shop_id")
+  sourceShopName              String?           @map("source_shop_name")
+  sourceProductId             String?           @map("source_product_id")
+  sourceUrl                   String?           @map("source_url")
+  targetShopId                String?           @map("target_shop_id")
+  categoryId                  String?           @map("category_id")
+  price                       Decimal?          @db.Decimal(12, 2)
+  currency                    String            @default("VND")
+  stock                       Int               @default(0)
+  status                      ProductPostStatus @default(DRAFT)
+  importOrigin                ImportOrigin      @default(MANUAL) @map("import_origin")
+  requiresTargetShopTransform Boolean           @default(false) @map("requires_target_shop_transform")
+  imageTransformStatus        TransformStatus   @default(PENDING) @map("image_transform_status")
+  contentTransformStatus      TransformStatus   @default(PENDING) @map("content_transform_status")
+  readinessStatus             ReadinessStatus   @default(PENDING) @map("readiness_status")
+  readinessErrorsJson         Json?             @map("readiness_errors_json")
+  rawSnapshotId               String?           @map("raw_snapshot_id")
+  createdById                 String?           @map("created_by")
+  updatedById                 String?           @map("updated_by")
+  createdAt                   DateTime          @default(now()) @map("created_at")
+  updatedAt                   DateTime          @updatedAt @map("updated_at")
+  archivedAt                  DateTime?         @map("archived_at")
+
+  targetShop      TargetShop?       @relation(fields: [targetShopId], references: [id])
+  rawSnapshot     RawSnapshot?      @relation(fields: [rawSnapshotId], references: [id])
+  createdBy       User?             @relation("ProductPostCreatedBy", fields: [createdById], references: [id])
+  updatedBy       User?             @relation("ProductPostUpdatedBy", fields: [updatedById], references: [id])
+  images          ProductImage[]
+  readinessChecks ReadinessCheck[]
+  publishItems    PublishJobItem[]
+
+  @@unique([sourcePlatform, sourceProductId])
+  @@index([targetShopId])
+  @@index([status, createdAt])
+  @@index([readinessStatus])
+  @@index([requiresTargetShopTransform])
+  @@map("product_posts")
+}
+
+model ProductImage {
+  id                  String      @id @default(cuid())
+  productPostId       String      @map("product_post_id")
+  originalUrl         String?     @map("original_url")
+  originalStorageKey  String?     @map("original_storage_key")
+  processedStorageKey String?     @map("processed_storage_key")
+  finalStorageKey     String?     @map("final_storage_key")
+  sortOrder           Int         @default(0) @map("sort_order")
+  imageHash           String?     @map("image_hash")
+  width               Int?
+  height              Int?
+  status              ImageStatus @default(UPLOADED)
+  processingError     String?     @map("processing_error")
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  productPost ProductPost @relation(fields: [productPostId], references: [id], onDelete: Cascade)
+
+  @@index([productPostId, sortOrder])
+  @@map("product_images")
+}
+
+model ImagePreset {
+  id           String   @id @default(cuid())
+  targetShopId String?  @map("target_shop_id")
+  name         String
+  configJson   Json     @map("config_json")
+  isDefault    Boolean  @default(false) @map("is_default")
+  createdById  String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  targetShop TargetShop?  @relation("TargetShopImagePresets", fields: [targetShopId], references: [id])
+  defaultFor TargetShop[] @relation("DefaultTargetShopPreset")
+
+  @@index([targetShopId, isDefault])
+  @@map("image_presets")
+}
+
+model ImportJob {
+  id                  String    @id @default(cuid())
+  sourceType          String    @map("source_type")
+  sourceUrl           String    @map("source_url")
+  targetShopId        String    @map("target_shop_id")
+  imagePresetId       String?   @map("image_preset_id")
+  status              JobStatus @default(QUEUED)
+  optionsJson         Json?     @map("options_json")
+  transformOptionsJson Json?    @map("transform_options_json")
+  totalCount          Int       @default(0) @map("total_count")
+  successCount        Int       @default(0) @map("success_count")
+  failedCount         Int       @default(0) @map("failed_count")
+  skippedCount        Int       @default(0) @map("skipped_count")
+  errorMessage        String?   @map("error_message")
+  startedAt           DateTime? @map("started_at")
+  finishedAt          DateTime? @map("finished_at")
+  createdById         String?   @map("created_by")
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  targetShop TargetShop @relation(fields: [targetShopId], references: [id])
+  createdBy  User?      @relation(fields: [createdById], references: [id])
+  items      JobItem[]
+
+  @@index([status, createdAt])
+  @@map("import_jobs")
+}
+
+model JobItem {
+  id                  String        @id @default(cuid())
+  jobId               String        @map("job_id")
+  itemType            String        @map("item_type")
+  sourceUrl           String?       @map("source_url")
+  sourceProductId     String?       @map("source_product_id")
+  status              JobItemStatus @default(QUEUED)
+  resultProductPostId String?       @map("result_product_post_id")
+  errorMessage        String?       @map("error_message")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  job ImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, status])
+  @@map("job_items")
+}
+
+model PublishJob {
+  id            String        @id @default(cuid())
+  targetShopId  String        @map("target_shop_id")
+  shopeeShopId  String?       @map("shopee_shop_id")
+  status        PublishStatus @default(QUEUED)
+  optionsJson   Json?         @map("options_json")
+  totalCount    Int           @default(0) @map("total_count")
+  successCount  Int           @default(0) @map("success_count")
+  failedCount   Int           @default(0) @map("failed_count")
+  errorMessage  String?       @map("error_message")
+  startedAt     DateTime?     @map("started_at")
+  finishedAt    DateTime?     @map("finished_at")
+  createdById   String?       @map("created_by")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  targetShop TargetShop       @relation(fields: [targetShopId], references: [id])
+  shopeeShop ShopeeShop?      @relation(fields: [shopeeShopId], references: [id])
+  createdBy  User?            @relation(fields: [createdById], references: [id])
+  items      PublishJobItem[]
+  logs       PublishLog[]
+
+  @@index([status, createdAt])
+  @@map("publish_jobs")
+}
+
+model PublishJobItem {
+  id              String        @id @default(cuid())
+  publishJobId    String        @map("publish_job_id")
+  productPostId   String        @map("product_post_id")
+  status          PublishStatus @default(QUEUED)
+  shopeeItemId    String?       @map("shopee_item_id")
+  errorCode       String?       @map("error_code")
+  errorMessage    String?       @map("error_message")
+  requestJson     Json?         @map("request_json")
+  responseJson    Json?         @map("response_json")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  publishJob  PublishJob  @relation(fields: [publishJobId], references: [id], onDelete: Cascade)
+  productPost ProductPost @relation(fields: [productPostId], references: [id])
+
+  @@index([publishJobId, status])
+  @@index([productPostId])
+  @@map("publish_job_items")
+}
+
+model PublishLog {
+  id           String   @id @default(cuid())
+  publishJobId String   @map("publish_job_id")
+  level        String
+  message      String
+  metadataJson Json?    @map("metadata_json")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  publishJob PublishJob @relation(fields: [publishJobId], references: [id], onDelete: Cascade)
+
+  @@index([publishJobId, createdAt])
+  @@map("publish_logs")
+}
+
+model RawSnapshot {
+  id             String         @id @default(cuid())
+  sourcePlatform SourcePlatform @map("source_platform")
+  sourceUrl      String         @map("source_url")
+  payloadJson    Json           @map("payload_json")
+  fetchedAt      DateTime       @map("fetched_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  productPosts ProductPost[]
+
+  @@index([sourcePlatform, fetchedAt])
+  @@map("raw_snapshots")
+}
+
+model TextReplacementRule {
+  id              String                @id @default(cuid())
+  targetShopId    String                @map("target_shop_id")
+  matchText       String                @map("match_text")
+  replacementText String                @map("replacement_text")
+  matchType       ReplacementMatchType  @default(CONTAINS) @map("match_type")
+  isCaseSensitive Boolean               @default(false) @map("is_case_sensitive")
+  fieldScope      ReplacementFieldScope @default(ALL) @map("field_scope")
+  status          AccountStatus         @default(ACTIVE)
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  targetShop TargetShop @relation(fields: [targetShopId], references: [id], onDelete: Cascade)
+
+  @@index([targetShopId, status])
+  @@map("text_replacement_rules")
+}
+
+model ReadinessCheck {
+  id            String          @id @default(cuid())
+  productPostId String          @map("product_post_id")
+  checkCode     String          @map("check_code")
+  status        ReadinessStatus
+  message       String?
+  metadataJson  Json?           @map("metadata_json")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  productPost ProductPost @relation(fields: [productPostId], references: [id], onDelete: Cascade)
+
+  @@unique([productPostId, checkCode])
+  @@index([productPostId, status])
+  @@map("readiness_checks")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?  @map("actor_user_id")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  beforeJson  Json?    @map("before_json")
+  afterJson   Json?    @map("after_json")
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorUserId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
+}

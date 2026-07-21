@@ -1,0 +1,21 @@
+{
+  "name": "shopee-management",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "db:client": "pnpm --filter @workspace/database db:client",
+    "db:migrate": "pnpm --filter @workspace/database db:migrate",
+    "db:seed": "pnpm --filter @workspace/database db:seed"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "prettier": "^3.4.0",
+    "typescript": "^5.7.0"
+  }
+}
