@@ -1,4 +1,4 @@
-import { PrismaClient, UserRole } from '@prisma/client';
+import { PrismaClient, ShopPermission, UserRole } from '@prisma/client';
 import argon2 from 'argon2';
 
 const prisma = new PrismaClient();
@@ -6,7 +6,7 @@ const prisma = new PrismaClient();
 async function main() {
   const passwordHash = await argon2.hash('admin123456');
 
-  await prisma.user.upsert({
+  const admin = await prisma.user.upsert({
     where: { email: 'admin@example.com' },
     update: {},
     create: {
@@ -17,7 +17,19 @@ async function main() {
     },
   });
 
-  await prisma.targetShop.upsert({
+  const operatorPasswordHash = await argon2.hash('operator123456');
+  const operator = await prisma.user.upsert({
+    where: { email: 'operator@example.com' },
+    update: {},
+    create: {
+      email: 'operator@example.com',
+      fullName: 'Local Operator',
+      passwordHash: operatorPasswordHash,
+      role: UserRole.OPERATOR,
+    },
+  });
+
+  const shop = await prisma.targetShop.upsert({
     where: { internalCode: 'DEFAULT_SHOP' },
     update: {},
     create: {
@@ -25,6 +37,17 @@ async function main() {
       internalCode: 'DEFAULT_SHOP',
       address: 'Update shop address before publishing',
       contactEmail: 'seller@example.com',
+      createdById: admin.id,
+    },
+  });
+
+  await prisma.userShop.upsert({
+    where: { userId_targetShopId: { userId: operator.id, targetShopId: shop.id } },
+    update: { permission: ShopPermission.MANAGE },
+    create: {
+      userId: operator.id,
+      targetShopId: shop.id,
+      permission: ShopPermission.MANAGE,
     },
   });
 }
