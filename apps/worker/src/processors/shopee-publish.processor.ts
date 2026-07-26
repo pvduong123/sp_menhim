@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { PrismaService } from '../prisma.service';
 import { decryptToken } from '../token-crypto';
+import { buildShopeePublishPayload, ShopeePublishPayload } from '@workspace/shared-types';
 
 @Processor(queueNames.shopeePublish)
 export class ShopeePublishProcessor extends WorkerHost {
@@ -46,40 +47,25 @@ export class ShopeePublishProcessor extends WorkerHost {
       if (!shop || !tokenRecord || !encryptionKey) throw new Error('Authorized Shopee token is unavailable');
       if (tokenRecord.expiresAt <= new Date()) throw new Error('Shopee access token has expired; reconnect the shop');
       const accessToken = decryptToken(tokenRecord.accessToken, encryptionKey);
+      const snapshot = item.requestJson
+        ? (item.requestJson as unknown as ShopeePublishPayload)
+        : buildShopeePublishPayload(post).payload;
+      const storageKeys = snapshot.image.storage_key_list
+        ?? post.images.map((image) => image.finalStorageKey).filter(Boolean) as string[];
       const imageIds: string[] = [];
-      for (const image of post.images) {
-        if (!image.finalStorageKey) throw new Error('Final product image is missing');
-        imageIds.push(await this.uploadImage(image.finalStorageKey, accessToken, shop.shopeeShopId.toString()));
+      for (const storageKey of storageKeys) {
+        imageIds.push(await this.uploadImage(storageKey, accessToken, shop.shopeeShopId.toString()));
       }
-      const payload = {
-        original_price: Number(post.price),
-        description: post.description,
-        item_name: post.title,
-        category_id: Number(post.categoryId),
-        weight: 0.1,
-        item_status: 'NORMAL',
-        image: { image_id_list: imageIds },
-        stock: post.variants.length ? undefined : post.stock,
-        attribute_list: post.attributes.map((attribute) => ({
-          attribute_id: Number(attribute.shopeeAttributeId),
-          attribute_value_list: Array.isArray(attribute.valueJson)
-            ? attribute.valueJson
-            : [attribute.valueJson],
-        })),
-        model: post.variants.length
-          ? post.variants.map((variant) => ({
-              model_sku: variant.sku,
-              original_price: Number(variant.price ?? post.price),
-              stock_info: [{ seller_stock: [{ stock: variant.stock }] }],
-              model_tier_index: [],
-            }))
-          : undefined,
+      const { storage_key_list: _storageKeys, ...snapshotImage } = snapshot.image;
+      const payload: ShopeePublishPayload = {
+        ...snapshot,
+        image: { ...snapshotImage, image_id_list: imageIds },
       };
       const response = await this.callShopee(
         this.config.get('SHOPEE_ADD_ITEM_PATH') ?? '/api/v2/product/add_item',
         accessToken,
         shop.shopeeShopId.toString(),
-        payload,
+        payload as unknown as Record<string, unknown>,
       );
       const shopeeItemId = String(response.item_id ?? (response.response as Record<string, unknown>)?.item_id ?? '');
       if (!shopeeItemId || response.error) throw new Error(JSON.stringify(response));
@@ -91,7 +77,7 @@ export class ShopeePublishProcessor extends WorkerHost {
             status: 'SUCCEEDED',
             shopeeItemId,
             shopeeItemUrl,
-            requestJson: payload,
+            requestJson: payload as unknown as Prisma.InputJsonValue,
             responseJson: response as Prisma.InputJsonValue,
           },
         }),

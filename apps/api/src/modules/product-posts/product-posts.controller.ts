@@ -1,12 +1,18 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, StreamableFile } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { CurrentUser, Roles } from '../../common/auth.decorators';
 import { AuthUser } from '../../common/auth.types';
 import { PaginationDto } from '../../common/pagination.dto';
-import { CreateProductPostDto, ReviewProductPostDto, UpdateProductPostDto } from './product-posts.dto';
+import {
+  CreateProductPostDto,
+  PublishProductPostDto,
+  ReviewProductPostDto,
+  UpdateProductPostDto,
+} from './product-posts.dto';
 import { ProductPostsService } from './product-posts.service';
 import { ReadinessService } from './readiness.service';
+import { PublishPreviewService } from './publish-preview.service';
 
 @ApiTags('Product posts')
 @Controller('product-posts')
@@ -14,6 +20,7 @@ export class ProductPostsController {
   constructor(
     private readonly productPostsService: ProductPostsService,
     private readonly readinessService: ReadinessService,
+    private readonly publishPreviewService: PublishPreviewService,
   ) {}
 
   @Get()
@@ -24,6 +31,24 @@ export class ProductPostsController {
   @Get(':id')
   detail(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
     return this.productPostsService.detail(id, actor);
+  }
+
+  @Get(':id/publish-preview')
+  preview(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.publishPreviewService.generate(id, actor);
+  }
+
+  @Get(':id/images/:imageId/final')
+  async finalImage(
+    @Param('id') id: string,
+    @Param('imageId') imageId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    const image = await this.publishPreviewService.finalImage(id, imageId, actor);
+    return new StreamableFile(image.buffer, {
+      type: image.filename.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg',
+      disposition: `inline; filename="${imageId}"`,
+    });
   }
 
   @Post()
@@ -71,7 +96,11 @@ export class ProductPostsController {
 
   @Post(':id/publish')
   @Roles(UserRole.ADMIN, UserRole.OPERATOR)
-  publish(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
-    return this.productPostsService.queueSinglePublish(id, actor);
+  publish(
+    @Param('id') id: string,
+    @Body() dto: PublishProductPostDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.productPostsService.queueSinglePublish(id, dto, actor);
   }
 }

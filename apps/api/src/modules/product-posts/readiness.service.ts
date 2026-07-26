@@ -6,19 +6,19 @@ import { PrismaService } from '../prisma.service';
 export class ReadinessService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async runForProduct(productPostId: string) {
-    const post = await this.prisma.productPost.findUnique({
-      where: { id: productPostId },
-      include: { images: true, variants: true, attributes: true, targetShop: { include: { shopeeShops: true } } },
-    });
-    if (!post) {
-      throw new NotFoundException({
-        code: 'PRODUCT_POST_NOT_FOUND',
-        message: 'Product post not found',
-        details: { productPostId },
-      });
-    }
-
+  evaluate(post: {
+    reviewStatus: string;
+    title: string;
+    description?: string | null;
+    price: unknown;
+    stock: number;
+    targetShopId?: string | null;
+    status: string;
+    images: Array<{ finalStorageKey?: string | null }>;
+    variants: Array<{ price: unknown; stock: number }>;
+    categoryId?: string | null;
+    targetShop?: { shopeeShops: Array<{ status: string }> } | null;
+  }) {
     const checks = [
       {
         code: 'REVIEW_APPROVED',
@@ -59,6 +59,29 @@ export class ReadinessService {
         message: 'Shopee category is required before publish.',
       },
     ];
+    const failedChecks = checks.filter((check) => !check.passed);
+    return {
+      status: failedChecks.length === 0 ? ReadinessStatus.PASSED : ReadinessStatus.FAILED,
+      checks,
+      failedChecks,
+    };
+  }
+
+  async runForProduct(productPostId: string) {
+    const post = await this.prisma.productPost.findUnique({
+      where: { id: productPostId },
+      include: { images: true, variants: true, attributes: true, targetShop: { include: { shopeeShops: true } } },
+    });
+    if (!post) {
+      throw new NotFoundException({
+        code: 'PRODUCT_POST_NOT_FOUND',
+        message: 'Product post not found',
+        details: { productPostId },
+      });
+    }
+
+    const evaluation = this.evaluate(post);
+    const { checks, failedChecks, status } = evaluation;
 
     await Promise.all(
       checks.map((check) =>
@@ -83,8 +106,6 @@ export class ReadinessService {
       ),
     );
 
-    const failedChecks = checks.filter((check) => !check.passed);
-    const status = failedChecks.length === 0 ? ReadinessStatus.PASSED : ReadinessStatus.FAILED;
     await this.prisma.productPost.update({
       where: { id: productPostId },
       data: {

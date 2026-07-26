@@ -19,6 +19,15 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
+export async function apiBlob(path: string): Promise<Blob> {
+  const token = getAccessToken();
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.blob();
+}
+
 export function saveSession(accessToken: string, refreshToken: string) {
   window.localStorage.setItem('accessToken', accessToken);
   window.localStorage.setItem('refreshToken', refreshToken);

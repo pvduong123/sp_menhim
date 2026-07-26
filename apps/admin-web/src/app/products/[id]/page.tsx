@@ -121,6 +121,7 @@ export default function ProductDetailPage() {
             </div>
             <div className="heading-actions">
               <a className="button button-secondary" href="/products">Back to list</a>
+              <a className="button button-primary" href={`/products/${post.id}/preview`}>Preview on Shopee</a>
               <a className="button button-primary" href={`/products/${post.id}/edit`}>Edit</a>
               {post.sourceUrl && (
                 <a className="button button-secondary" href={post.sourceUrl} target="_blank" rel="noreferrer">

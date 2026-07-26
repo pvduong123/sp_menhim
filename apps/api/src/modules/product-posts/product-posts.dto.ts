@@ -8,6 +8,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsISO8601,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -94,4 +95,10 @@ export class ReviewProductPostDto {
   @IsOptional()
   @IsString()
   note?: string;
+}
+
+export class PublishProductPostDto {
+  @IsOptional()
+  @IsISO8601()
+  sourceUpdatedAt?: string;
 }

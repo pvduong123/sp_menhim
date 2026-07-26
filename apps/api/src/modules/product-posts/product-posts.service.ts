@@ -2,11 +2,17 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, ProductPostStatus, ReviewStatus, ShopPermission, UserRole } from '@prisma/client';
 import { queueNames } from '@workspace/config';
+import { buildShopeePublishPayload } from '@workspace/shared-types';
 import { Queue } from 'bullmq';
 import { PaginationDto } from '../../common/pagination.dto';
 import { AuthUser } from '../../common/auth.types';
 import { PrismaService } from '../prisma.service';
-import { CreateProductPostDto, ReviewProductPostDto, UpdateProductPostDto } from './product-posts.dto';
+import {
+  CreateProductPostDto,
+  PublishProductPostDto,
+  ReviewProductPostDto,
+  UpdateProductPostDto,
+} from './product-posts.dto';
 import { ReadinessService } from './readiness.service';
 
 @Injectable()
@@ -223,9 +229,16 @@ export class ProductPostsService {
     return this.readinessService.runForProduct(id);
   }
 
-  async queueSinglePublish(id: string, actor: AuthUser) {
+  async queueSinglePublish(id: string, dto: PublishProductPostDto, actor: AuthUser) {
     const accessible = await this.detail(id, actor);
     if (accessible.targetShopId) await this.assertManageAccess(accessible.targetShopId, actor);
+    if (dto.sourceUpdatedAt && accessible.updatedAt.toISOString() !== new Date(dto.sourceUpdatedAt).toISOString()) {
+      return {
+        queued: false,
+        code: 'PREVIEW_STALE',
+        message: 'Product post changed after preview was generated. Refresh preview before publishing.',
+      };
+    }
     const readiness = await this.readinessService.runForProduct(id);
     if (readiness.status !== 'PASSED') {
       return {
@@ -237,6 +250,16 @@ export class ProductPostsService {
     }
 
     const post = accessible;
+    const prepared = buildShopeePublishPayload(post);
+    const blockingWarnings = prepared.warnings.filter((warning) => warning.severity === 'ERROR');
+    if (blockingWarnings.length) {
+      return {
+        queued: false,
+        code: 'PUBLISH_PAYLOAD_INVALID',
+        message: 'Publish payload contains blocking validation errors',
+        warnings: blockingWarnings,
+      };
+    }
     const shopeeShop = post.targetShop?.shopeeShops.find((shop) => shop.status === 'AUTHORIZED');
     const job = await this.prisma.publishJob.create({
       data: {
@@ -244,7 +267,16 @@ export class ProductPostsService {
         shopeeShopId: shopeeShop?.id,
         createdById: actor.id,
         totalCount: 1,
-        items: { create: { productPostId: id } },
+        optionsJson: {
+          sourceUpdatedAt: post.updatedAt.toISOString(),
+          previewConfirmedAt: new Date().toISOString(),
+        },
+        items: {
+          create: {
+            productPostId: id,
+            requestJson: JSON.parse(JSON.stringify(prepared.payload)),
+          },
+        },
       },
       include: { items: true },
     });
