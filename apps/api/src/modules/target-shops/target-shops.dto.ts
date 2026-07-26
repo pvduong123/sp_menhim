@@ -1,4 +1,5 @@
-import { IsEmail, IsOptional, IsString } from 'class-validator';
+import { AccountStatus } from '@prisma/client';
+import { IsEmail, IsEnum, IsOptional, IsString } from 'class-validator';
 
 export class CreateTargetShopDto {
   @IsString()
@@ -18,4 +19,34 @@ export class CreateTargetShopDto {
   @IsOptional()
   @IsEmail()
   contactEmail?: string;
+}
+
+export class UpdateTargetShopDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  address?: string;
+
+  @IsOptional()
+  @IsString()
+  contactPhone?: string;
+
+  @IsOptional()
+  @IsEmail()
+  contactEmail?: string;
+
+  @IsOptional()
+  @IsString()
+  warrantyPolicy?: string;
+
+  @IsOptional()
+  @IsString()
+  returnPolicy?: string;
+
+  @IsOptional()
+  @IsEnum(AccountStatus)
+  status?: AccountStatus;
 }

@@ -8,3 +8,8 @@ export class LoginDto {
   @MinLength(8)
   password!: string;
 }
+
+export class RefreshTokenDto {
+  @IsString()
+  refreshToken!: string;
+}
