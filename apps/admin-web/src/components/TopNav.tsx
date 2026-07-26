@@ -1,3 +1,7 @@
+'use client';
+
+import { clearSession } from '../lib/api';
+
 export function TopNav() {
   return (
     <header className="top-nav">
@@ -10,6 +14,9 @@ export function TopNav() {
           ◐
         </button>
         <div className="user-chip">Admin</div>
+        <button className="button button-secondary" onClick={() => { clearSession(); window.location.href = '/login'; }}>
+          Logout
+        </button>
       </div>
     </header>
   );

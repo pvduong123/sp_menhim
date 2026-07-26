@@ -1,10 +1,11 @@
 export function DataTable({
   columns,
   rows,
-}: Readonly<{ columns: string[]; rows: React.ReactNode[][] }>) {
+  stickyLastColumn = false,
+}: Readonly<{ columns: string[]; rows: React.ReactNode[][]; stickyLastColumn?: boolean }>) {
   return (
     <div className="table-wrap">
-      <table className="data-table">
+      <table className={`data-table${stickyLastColumn ? ' sticky-last-column' : ''}`}>
         <thead>
           <tr>
             <th>

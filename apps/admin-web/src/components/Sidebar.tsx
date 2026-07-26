@@ -1,12 +1,9 @@
 const navItems = [
-  'Dashboard',
-  'Product Posts',
-  'Import From Shopee',
-  'Image Presets',
-  'Publish Jobs',
-  'Target Shop',
-  'Users & Roles',
-  'System Settings',
+  { label: 'Dashboard', href: '/' },
+  { label: 'Product Posts', href: '/products' },
+  { label: 'Import From Shopee', href: '/import' },
+  { label: 'Target Shops', href: '/shops' },
+  { label: 'Users & Roles', href: '/users' },
 ];
 
 export function Sidebar() {
@@ -21,9 +18,9 @@ export function Sidebar() {
       </div>
       <nav className="nav-list" aria-label="Main navigation">
         {navItems.map((item) => (
-          <a className={item === 'Dashboard' ? 'nav-item active' : 'nav-item'} href="#" key={item}>
+          <a className={item.href === '/' ? 'nav-item active' : 'nav-item'} href={item.href} key={item.href}>
             <span className="nav-dot" />
-            {item}
+            {item.label}
           </a>
         ))}
       </nav>

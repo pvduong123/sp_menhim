@@ -1,116 +1,70 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
 import { AppShell } from '../components/AppShell';
 import { DataTable } from '../components/DataTable';
-import { JobProgress } from '../components/JobProgress';
-import { ReadinessChecklist } from '../components/ReadinessChecklist';
 import { StatusBadge } from '../components/StatusBadge';
+import { api } from '../lib/api';
 
-const productRows = [
-  {
-    name: 'Combo khung treo decor phong cach toi gian',
-    source: 'Shopee reference',
-    target: 'Default Shopee Shop',
-    price: '129.000 VND',
-    status: 'REVIEW_REQUIRED',
-    readiness: 'FAILED',
-  },
-  {
-    name: 'Bo hop dung phu kien ban lam viec',
-    source: 'Manual',
-    target: 'Default Shopee Shop',
-    price: '89.000 VND',
-    status: 'READY',
-    readiness: 'PASSED',
-  },
-  {
-    name: 'Den led chup anh san pham mini',
-    source: 'Shopee Open Platform',
-    target: 'Default Shopee Shop',
-    price: '245.000 VND',
-    status: 'PROCESSING',
-    readiness: 'PENDING',
-  },
-];
+interface Post {
+  id: string;
+  title: string;
+  sourcePlatform: string;
+  price: string | null;
+  status: string;
+  reviewStatus: string;
+  readinessStatus: string;
+  targetShop?: { name: string } | null;
+}
 
 export default function DashboardPage() {
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api<{ items: Post[] }>('/product-posts?page=1&pageSize=100')
+      .then((result) => setPosts(result.items))
+      .catch((reason) => {
+        if (String(reason).includes('401')) window.location.href = '/login';
+        setError(reason instanceof Error ? reason.message : String(reason));
+      });
+  }, []);
+  const metrics = useMemo(() => ({
+    total: posts.length,
+    review: posts.filter((post) => post.reviewStatus !== 'APPROVED').length,
+    ready: posts.filter((post) => post.status === 'READY').length,
+    failed: posts.filter((post) => post.status === 'FAILED').length,
+  }), [posts]);
+
   return (
     <AppShell>
       <section className="page-heading">
-        <div>
-          <p className="eyebrow">Operations Console</p>
-          <h1>Shopee Product Publishing</h1>
-        </div>
+        <div><p className="eyebrow">Operations Console</p><h1>Shopee Product Publishing</h1></div>
         <div className="heading-actions">
-          <button className="button button-secondary">Import Shopee</button>
-          <button className="button button-primary">Create Product</button>
+          <a className="button button-secondary" href="/import">Import Shopee</a>
+          <a className="button button-primary" href="/products">Create Product</a>
         </div>
       </section>
-
+      {error && <section className="panel"><p>{error}</p></section>}
       <section className="metric-grid">
-        <article className="metric-card">
-          <span>Total posts</span>
-          <strong>128</strong>
-          <small>24 imported this week</small>
-        </article>
-        <article className="metric-card">
-          <span>Review required</span>
-          <strong>17</strong>
-          <small>Need image/content checks</small>
-        </article>
-        <article className="metric-card">
-          <span>Ready to publish</span>
-          <strong>36</strong>
-          <small>Pass readiness checks</small>
-        </article>
-        <article className="metric-card">
-          <span>Job failures</span>
-          <strong>3</strong>
-          <small>Import or publish errors</small>
-        </article>
+        <article className="metric-card"><span>Total posts</span><strong>{metrics.total}</strong></article>
+        <article className="metric-card"><span>Review required</span><strong>{metrics.review}</strong></article>
+        <article className="metric-card"><span>Ready to publish</span><strong>{metrics.ready}</strong></article>
+        <article className="metric-card"><span>Failed posts</span><strong>{metrics.failed}</strong></article>
       </section>
-
       <section className="content-grid">
         <div className="panel panel-wide">
-          <div className="panel-header">
-            <div>
-              <h2>Product Posts</h2>
-              <p>Drafts, review queue, and publishing status.</p>
-            </div>
-            <input className="search-input" placeholder="Search product..." />
-          </div>
+          <div className="panel-header"><div><h2>Recent Product Posts</h2><p>Live API data.</p></div></div>
           <DataTable
             columns={['Product', 'Source', 'Target shop', 'Price', 'Status', 'Readiness']}
-            rows={productRows.map((row) => [
-              row.name,
-              row.source,
-              row.target,
-              row.price,
-              <StatusBadge key={`${row.name}-status`} status={row.status} />,
-              <StatusBadge key={`${row.name}-ready`} status={row.readiness} />,
+            rows={posts.slice(0, 20).map((post) => [
+              post.title,
+              post.sourcePlatform,
+              post.targetShop?.name ?? '—',
+              post.price ?? '—',
+              <StatusBadge key={`${post.id}-status`} status={post.status} />,
+              <StatusBadge key={`${post.id}-ready`} status={post.readinessStatus} />,
             ])}
           />
-        </div>
-
-        <div className="panel">
-          <div className="panel-header compact">
-            <h2>Publishing Gate</h2>
-          </div>
-          <ReadinessChecklist
-            items={[
-              { label: 'Target shop selected', checked: true },
-              { label: 'Shopee shop authorized', checked: true },
-              { label: 'Final images processed', checked: false },
-              { label: 'Category and attributes mapped', checked: false },
-            ]}
-          />
-        </div>
-
-        <div className="panel">
-          <div className="panel-header compact">
-            <h2>Recent Jobs</h2>
-          </div>
-          <JobProgress title="Shopee import" status="RUNNING" progress={64} />
-          <JobProgress title="Image processing" status="QUEUED" progress={0} />
-          <JobProgress title="Single publish" status="FAILED" progress={100} />
         </div>
       </section>
     </AppShell>
