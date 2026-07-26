@@ -84,7 +84,7 @@ export function ResourcePage({
       </section>
       {error && <div className="panel"><p>{error}</p></div>}
       {createFields.length > 0 && (
-        <form className="panel" onSubmit={create}>
+        <form className="panel resource-create-form" onSubmit={create}>
           <div className="panel-header compact"><h2>Create</h2></div>
           <div className="heading-actions">
             {createFields.map((field) => (

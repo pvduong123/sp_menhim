@@ -26,7 +26,7 @@ export default function ImportPage() {
   return (
     <AppShell>
       <section className="page-heading"><div><p className="eyebrow">Shopee</p><h1>Import products</h1></div></section>
-      <form className="panel" onSubmit={submit}>
+      <form className="panel import-form" onSubmit={submit}>
         <input className="search-input" name="sourceUrl" placeholder="Shop URL or shop_id" required />
         <input className="search-input" name="sourceShopId" placeholder="Source shop ID (optional)" />
         <input className="search-input" name="targetShopId" placeholder="Target shop ID" required />
