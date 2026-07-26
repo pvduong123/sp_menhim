@@ -9,7 +9,7 @@ export class ReadinessService {
   async runForProduct(productPostId: string) {
     const post = await this.prisma.productPost.findUnique({
       where: { id: productPostId },
-      include: { images: true, targetShop: { include: { shopeeShops: true } } },
+      include: { images: true, variants: true, attributes: true, targetShop: { include: { shopeeShops: true } } },
     });
     if (!post) {
       throw new NotFoundException({
@@ -20,6 +20,24 @@ export class ReadinessService {
     }
 
     const checks = [
+      {
+        code: 'REVIEW_APPROVED',
+        passed: post.reviewStatus === 'APPROVED',
+        message: 'Product post must be approved by a reviewer.',
+      },
+      {
+        code: 'CONTENT_COMPLETE',
+        passed: Boolean(post.title.trim() && post.description?.trim()),
+        message: 'Product title and description are required.',
+      },
+      {
+        code: 'PRICE_STOCK_VALID',
+        passed:
+          post.variants.length > 0
+            ? post.variants.every((variant) => Number(variant.price ?? post.price) > 0 && variant.stock >= 0)
+            : Number(post.price) > 0 && post.stock >= 0,
+        message: 'Price must be greater than zero and stock cannot be negative.',
+      },
       {
         code: 'TARGET_SHOP_SELECTED',
         passed: Boolean(post.targetShopId),
@@ -72,6 +90,12 @@ export class ReadinessService {
       data: {
         readinessStatus: status,
         readinessErrorsJson: failedChecks.length ? failedChecks : undefined,
+        status:
+          status === ReadinessStatus.PASSED
+            ? 'READY'
+            : post.status === 'PUBLISHED'
+              ? post.status
+              : 'REVIEW_REQUIRED',
       },
     });
 
